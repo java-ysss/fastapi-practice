@@ -1,2 +1,5 @@
-__pycache__/
+__pycache__/  
 *.pyc
+
+
+#「Pythonが自動で作る高速化用のフォルダ」

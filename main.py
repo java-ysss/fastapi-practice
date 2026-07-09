@@ -1,6 +1,8 @@
 
-from fastapi import FastAPI
-from pydantic import BaseModel #役割は「データの形を定義して、自動でチェックする
+#from fastapi import FastAPI #同じモジュールからのimportは1箇所にまとめるからコメント
+#from pydantic import BaseModel #役割は「データの形を定義して、自動でチェックする
+from pydantic import BaseModel, Field # — Fieldという「条件を付けるための道具」を追加でインポートする
+from fastapi import FastAPI, HTTPException #「fastapiというフレームワークから、FastAPIとHTTPExceptionを使えるようにする」
 
 app = FastAPI() #アプリ本体を作る インスタンス化に近い感覚
 
@@ -11,10 +13,16 @@ stocks_db = [ #app = FastAPI()の直後、関数の外に置かれている点�
 
 
 class StockCreate(BaseModel): #自動的に「型チェック機能」 / Pydantic側が用意したクラスを継承
+ 
+    name : str = Field(...,min_length=1) #...は「これは必須項目です」という意味  / min_length=1は「最低1文字以上必要(空文字はダメ)」という意味
+                                        # name : str は「nameという項目は文字列(str)である必要がある」という宣言
 
-    name : str #「nameという項目は文字列(str)である必要がある」という宣言
-    quantity : int #quantityに文字列("abc")が送られてきたら、FastAPIが自動的にエラーレスポンスを返してくれる
-    price : int 
+    quantity : int = Field(...,gt=0) #gtは"greater than"(〜より大きい)の略。「0より大きい数値でなければダメ」、つまりマイナスや0を弾きます
+                                     #quantityに文字列("abc")が送られてきたら、FastAPIが自動的にエラーレスポンスを返してくれる
+    
+    price : int = Field(...,gt=0)
+
+    # ↑↑↑ stock_appのvalidate_stockが手動でやっていたチェック(空文字禁止、マイナス禁止)を、宣言するだけでFastAPIが自動的にやってくれるようになる
 
 
 
@@ -59,9 +67,27 @@ def create_stock(stock: StockCreate): #引数stockの型をStockCreate(さっき
 
     stocks_db.append(new_stock)
     
-    return {
-        "message" : "在庫を追加しました",
-        "data" : new_stock
-    }
+    raise HTTPException(status_code =  404, detail="商品が見つかりません") #raise（例外を投げる）
 
- 
+@app.put("/stocks/{stock_id}")
+def update_stock(stock_id: int, stock:StockCreate):
+    for s in stocks_db:
+        if s["id"] == stock_id:
+            s["name"] = stock.name
+            s["quantity"] = stock.quantity
+            s["price"] = stock.price
+
+            return {"message" : "更新しました", "data" : s}
+        
+    
+    raise HTTPException(status_code=404,detail="商品が見つかりません")
+
+@app.delete("/stocks/{stock_id}")
+def delete_stock(stock_id : int):
+    for s in stocks_db:
+        if s["id"] == stock_id:
+            stocks_db.remove(s)
+
+            return {"message" : "削除しました" , "data" : s}
+    
+    raise HTTPException(status_code=404,detail="商品が見つかりません")
